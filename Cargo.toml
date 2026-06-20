@@ -1,0 +1,66 @@
+[package]
+name = "skeleton"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.88"
+description = "A Rust web service skeleton (Axum + SQLx) following production best practices."
+license = "MIT"
+publish = false
+
+[lib]
+name = "skeleton"
+path = "src/lib.rs"
+
+[[bin]]
+name = "skeleton"
+path = "src/main.rs"
+
+[dependencies]
+# Web framework + middleware
+axum = { version = "0.8", features = ["macros"] }
+http-body = "1"
+tower = { version = "0.5", features = ["timeout"] }
+tower-http = { version = "0.6", features = ["trace", "cors", "timeout", "compression-full", "request-id", "util"] }
+
+# Async runtime
+tokio = { version = "1", features = ["full"] }
+
+# Database
+sqlx = { version = "0.8", features = ["runtime-tokio", "tls-rustls", "postgres", "uuid", "chrono", "migrate"] }
+
+# Auth
+jsonwebtoken = "9"
+argon2 = "0.5"
+
+# Config
+config = { version = "0.14", default-features = false, features = ["toml"] }
+dotenvy = "0.15"
+
+# Logging / tracing
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
+
+# Errors
+thiserror = "2"
+anyhow = "1"
+
+# Serialization / utils
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+uuid = { version = "1", features = ["v4", "serde"] }
+chrono = { version = "0.4", features = ["serde"] }
+validator = { version = "0.19", features = ["derive"] }
+
+# Metrics
+metrics = "0.24"
+metrics-exporter-prometheus = { version = "0.16", default-features = false }
+
+[dev-dependencies]
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
+http-body-util = "0.1"
+tower = { version = "0.5", features = ["util"] }
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true

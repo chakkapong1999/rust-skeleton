@@ -1,0 +1,39 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: skeleton
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  service:
+    build: .
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      APP__SERVER__HOST: 0.0.0.0
+      APP__SERVER__PORT: 8080
+      APP__DATABASE__URL: postgres://postgres:postgres@postgres:5432/skeleton
+      APP__JWT__SECRET: change-me-to-a-long-random-secret-value-please
+      APP__API_KEY: dev-local-api-key
+      APP__LOG__LEVEL: info
+      APP__LOG__FORMAT: json
+    ports:
+      - "8080:8080"
+    # Start the service only when you want the full stack; for local dev you can
+    # run just postgres (`docker compose up -d postgres`) and `cargo run`.
+    profiles:
+      - full
+
+volumes:
+  pgdata:
