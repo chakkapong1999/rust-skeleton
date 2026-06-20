@@ -1,0 +1,12 @@
+apiVersion: 1
+
+datasources:
+  - name: Loki
+    type: loki
+    access: proxy
+    uid: loki
+    url: http://loki:3100
+    isDefault: true
+    jsonData:
+      # Surface derived fields from the JSON log line at query time.
+      maxLines: 1000

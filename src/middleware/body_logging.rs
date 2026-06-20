@@ -85,12 +85,14 @@ pub async fn log_bodies(
     let (parts, body) = request.into_parts();
     let headers = render_headers(&parts.headers);
     let (body, body_str) = capture(&parts.headers, body).await;
+    // `request_body` / `request_headers` are named per-direction so each is its
+    // own JSON key, queryable in Loki as `| json | request_body=~"..."`.
     tracing::info!(
         direction = "request",
         method = %parts.method,
         uri = %parts.uri,
-        headers = %headers,
-        body = %body_str,
+        request_headers = %headers,
+        request_body = %body_str,
         "http request"
     );
     let request = Request::from_parts(parts, body);
@@ -105,8 +107,8 @@ pub async fn log_bodies(
     tracing::info!(
         direction = "response",
         status = %parts.status,
-        headers = %headers,
-        body = %body_str,
+        response_headers = %headers,
+        response_body = %body_str,
         "http response"
     );
     Response::from_parts(parts, body)
@@ -211,7 +213,10 @@ fn mask(value: &mut Value) {
     }
 }
 
-fn is_sensitive(key: &str) -> bool {
+/// Whether a JSON key or header name should have its value masked in logs.
+/// Shared with the trace-span header capture so masking stays defined in one
+/// place.
+pub(crate) fn is_sensitive(key: &str) -> bool {
     let key = key.to_ascii_lowercase();
     SENSITIVE_EXACT.contains(&key.as_str())
         || key.ends_with("_token")

@@ -1,0 +1,15 @@
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+scrape_configs:
+  # PostgreSQL metrics, exposed by postgres_exporter (which connects directly
+  # to the Postgres container). Feeds the "PostgreSQL Database" dashboard.
+  - job_name: postgres
+    static_configs:
+      - targets: ["postgres-exporter:9187"]
+
+  # Prometheus scraping itself — handy for sanity-checking the scrape pipeline.
+  - job_name: prometheus
+    static_configs:
+      - targets: ["localhost:9090"]

@@ -1,0 +1,14 @@
+apiVersion: 1
+
+datasources:
+  - name: Prometheus
+    type: prometheus
+    access: proxy
+    # Fixed uid so the provisioned PostgreSQL dashboard can reference it
+    # deterministically (its panels point at uid "prometheus").
+    uid: prometheus
+    url: http://prometheus:9090
+    # Loki stays the default datasource; this is metrics-only.
+    isDefault: false
+    jsonData:
+      httpMethod: POST

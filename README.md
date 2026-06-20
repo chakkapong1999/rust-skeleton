@@ -11,7 +11,9 @@ conventional places.
 - **PostgreSQL via SQLx** — async, migrations run at startup
 - **JWT auth** — `AuthUser` extractor guards protected routes
 - **API-key middleware** — `x-api-key` guard for service-to-service routes
-- **Structured tracing** — per-request spans with a request id, pretty/JSON toggle
+- **Structured tracing** — per-request spans with request id, selected headers,
+  `direction`/`status`/`latency_ms`, and optional masked request/response bodies
+- **Centralized logging** — Loki + Grafana + Alloy stack (`observability` profile)
 - **Layered config** — defaults → `config/local.toml` → `APP__*` env vars
 - **Ops** — `/health`, `/ready`, `/metrics` (Prometheus), graceful shutdown
 - **Docker** — multi-stage build + `docker-compose` with Postgres
@@ -28,9 +30,11 @@ src/
 ├── telemetry.rs       tracing init
 ├── db/                pool + migrations + user_repo (only place with SQL)
 ├── domain/            User, Role, Claims
-├── middleware/        jwt (extractor), api_key (layer), request_id (span)
+├── middleware/        jwt (extractor), api_key (layer), request_id (span + headers), body_logging
 ├── routes/            health, metrics, auth (+ router assembly in mod.rs)
 └── services/          auth_service (argon2 hashing, JWT encode/decode)
+
+observability/         Loki + Grafana + Alloy configs (logging stack)
 ```
 
 ## Running locally
@@ -45,6 +49,13 @@ Full stack in Docker (service + Postgres):
 
 ```bash
 docker compose --profile full up --build
+```
+
+Logging stack (Loki + Grafana + Alloy) — collects the JSON logs into a
+searchable UI at http://localhost:3001. See [observability/README.md](observability/README.md):
+
+```bash
+docker compose --profile full --profile observability up -d --build
 ```
 
 ## Endpoints

@@ -58,10 +58,12 @@ SetRequestId → trace (span) → CORS → timeout → compression
 ```
 
 - **SetRequestId / PropagateRequestId** — assign and echo `x-request-id`.
-- **trace** — opens an `http_request` span carrying method, uri, request id;
-  emits `started`/`finished` events at INFO.
+- **trace** — opens an `http_request` span carrying method, uri, request id, and
+  selected request headers; emits `started`/`finished` events at INFO, each
+  tagged with `direction` (response adds `status` + `latency_ms`).
 - **body logging** (innermost) — sees the decompressed request body and the
-  pre-compression response body, so masking reflects the real bytes.
+  pre-compression response body, so masking reflects the real bytes; emits
+  `request_body` / `response_body` when `APP__LOG__BODIES=true`.
 - **route group guard** — JWT (via the `AuthUser` extractor) or API key (via the
   `require_api_key` layer), depending on the route group.
 
@@ -243,16 +245,43 @@ To add a setting: add the field to the relevant struct, give it a default in
 - **Init** in `telemetry.rs`; format is `pretty` (dev) or `json` (prod) via
   `APP__LOG__FORMAT`. Filter via `APP__LOG__LEVEL` or `RUST_LOG`
   (`RUST_LOG` wins).
-- **Per-request spans** carry `method`, `uri`, `request_id`; request/response
-  start/finish log at INFO (`middleware/request_id.rs`).
-- **Body logging** (`middleware/body_logging.rs`) is **off by default**; enable
-  with `APP__LOG__BODIES=true`. When on it logs request/response bodies and
-  headers with sensitive fields masked to `***`.
+- **Per-request spans** (`middleware/request_id.rs`) carry `method`, `uri`,
+  `request_id`, and a curated set of request headers (see below). Span fields
+  nest under `span` in JSON output (`| json` exposes them as `span_*` in Loki).
+- **Request/response lines** log at INFO with a top-level `direction` field
+  (`"request"` / `"response"`); the response line also carries numeric `status`
+  and `latency_ms`.
+- **Body logging** (`middleware/body_logging.rs`) is **off by default** (on in
+  the docker-compose stack via `APP__LOG__BODIES=true`). When on it adds
+  `request_body` / `request_headers` and `response_body` / `response_headers`,
+  with sensitive fields masked to `***`.
 
-Masking rules (`is_sensitive`): exact key match in `SENSITIVE_EXACT`, plus keys
-ending in `_token` / `_secret`, plus any key containing `password`. This masks
-`access_token` while leaving `token_type` visible. To add fields, edit
-`SENSITIVE_EXACT`.
+### Header span fields
+
+`make_span` promotes a curated allowlist of headers to span fields so each is a
+distinct, queryable key. Add a `(field, header)` pair to `TRACED_HEADERS` to
+capture another; sensitive headers are masked via `is_sensitive`.
+
+| Span field | Header | Notes |
+|------------|--------|-------|
+| `span_request_id` | `x-request-id` | Client value preserved; UUID if absent. |
+| `span_user_agent` | `user-agent` | |
+| `span_forwarded_for` | `x-forwarded-for` | |
+| `span_host` | `host` | |
+| `span_referer` | `referer` | |
+| `span_content_type` | `content-type` | |
+| `span_api_key_present` | `x-api-key` | **Presence boolean only** — never the value. |
+
+> The API key is a secret: record presence (a boolean), never the raw value.
+> Any header added to `TRACED_HEADERS` is masked to `***` if it matches
+> `is_sensitive`.
+
+### Masking rules
+
+`is_sensitive` (in `body_logging.rs`, shared with the header-span capture):
+exact key match in `SENSITIVE_EXACT`, plus keys ending in `_token` / `_secret`,
+plus any key containing `password`. This masks `access_token` while leaving
+`token_type` visible. To add fields, edit `SENSITIVE_EXACT`.
 
 Safety guarantees of body logging:
 - Only bodies with a known `size_hint` upper bound ≤ 1 MiB are buffered;
@@ -260,6 +289,18 @@ Safety guarantees of body logging:
 - Only `application/json` is parsed/masked; other content types are logged as a
   size note, never dumped verbatim.
 - The original bytes are always forwarded unchanged.
+
+### Centralized logging (Loki + Grafana)
+
+The JSON logs are shipped to Loki and viewed in Grafana via the
+`observability` compose profile — collector configs, the provisioned dashboard,
+LogQL examples, and field reference live in
+[`observability/README.md`](observability/README.md).
+
+```bash
+docker compose --profile full --profile observability up -d --build
+# Grafana: http://localhost:3001  (Explore -> Loki, or the "Skeleton — Logs" dashboard)
+```
 
 ---
 
@@ -387,10 +428,15 @@ Full stack in containers:
 
 ```bash
 docker compose --profile full up --build
+
+# ...plus the logging stack (Loki + Grafana + Alloy), Grafana on :3001:
+docker compose --profile full --profile observability up -d --build
 ```
 
 The `Dockerfile` is a multi-stage build producing a slim, non-root runtime
-image. Graceful shutdown drains in-flight requests on SIGINT/SIGTERM.
+image. Graceful shutdown drains in-flight requests on SIGINT/SIGTERM. The
+observability stack is documented in
+[`observability/README.md`](observability/README.md).
 
 ---
 
